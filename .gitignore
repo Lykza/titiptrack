@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+storage/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.local
+.dev.vars
+.open-next/
+.wrangler/
+.icon-work/
+next-env.d.ts
+tsconfig.tsbuildinfo
