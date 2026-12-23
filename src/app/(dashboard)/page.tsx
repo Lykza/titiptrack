@@ -129,37 +129,37 @@ export default async function DashboardHomePage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Stok di Toko Mitra"
-          value={`${formatQuantity(kpis.totalPartnerStockUnits)} unit`}
+          value={formatQuantity(kpis.totalPartnerStockUnits)}
           icon={<InventoryIcon className="h-5 w-5" aria-hidden="true" />}
           iconTone="primary"
           footer={
             <p className="text-xs text-[#4E6B6E] tabular-nums">
-              {kpis.activePartnersCount} toko mitra · {kpis.activeProductsCount} produk aktif
+              Unit di {kpis.activePartnersCount} toko · {kpis.activeProductsCount} produk aktif
             </p>
           }
         />
 
         <KpiCard
           label="Dalam Transit Retur"
-          value={`${formatQuantity(kpis.totalReturnTransitUnits)} unit`}
-          valueClassName="text-[#B45309]"
+          value={formatQuantity(kpis.totalReturnTransitUnits)}
+          valueClassName={kpis.totalReturnTransitUnits > 0 ? 'text-[#B45309]' : 'text-[#0F292E]'}
           icon={<ReturnsIcon className="h-5 w-5" aria-hidden="true" />}
           iconTone="warning"
           footer={
             <p className="text-xs text-[#4E6B6E] tabular-nums">
-              {kpis.pendingReturnsCount} retur menunggu diterima
+              Unit · {kpis.pendingReturnsCount} retur menunggu diterima
             </p>
           }
         />
 
         <KpiCard
           label="Rekonsiliasi Siap Tagih"
-          value={`${formatQuantity(kpis.unbilledFinalReconciliationsCount)} dok`}
+          value={formatQuantity(kpis.unbilledFinalReconciliationsCount)}
           icon={<ReconciliationsIcon className="h-5 w-5" aria-hidden="true" />}
           iconTone="success"
           footer={
             <p className="text-xs text-[#4E6B6E] tabular-nums">
-              Nilai: {formatIdr(kpis.unbilledObligationTotal)}
+              Rekonsiliasi · {formatIdr(kpis.unbilledObligationTotal)}
             </p>
           }
         />
