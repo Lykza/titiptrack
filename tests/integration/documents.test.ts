@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -41,7 +42,7 @@ describe('Phase 7 integration: versioned PDF generation, checksum verification, 
     adminId = admin.user.id;
     wsId = admin.user.workspaceId;
 
-    tmpStorage = fs.mkdtempSync(path.join(process.cwd(), 'storage', '.test-docs-'));
+    tmpStorage = fs.mkdtempSync(path.join(os.tmpdir(), 'titiptrack-test-docs-'));
     prevStorageDir = process.env.STORAGE_DIR;
     process.env.STORAGE_DIR = tmpStorage;
   });

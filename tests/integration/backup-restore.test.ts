@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
@@ -42,7 +43,7 @@ describe('Phase 9 integration: full MVP end-to-end flow, backup export, integrit
     adminId = admin.user.id;
     wsId = admin.user.workspaceId;
 
-    tmpStorage = fs.mkdtempSync(path.join(process.cwd(), 'storage', '.test-p9-'));
+    tmpStorage = fs.mkdtempSync(path.join(os.tmpdir(), 'titiptrack-test-p9-'));
     prevStorageDir = process.env.STORAGE_DIR;
     process.env.STORAGE_DIR = tmpStorage;
   });

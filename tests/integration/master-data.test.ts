@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDatabase, type AppDatabase } from '@/db';
@@ -52,7 +53,7 @@ describe('Phase 2 integration: master data, agreements, and business profile', (
     adminId = admin.user.id;
     wsId = admin.user.workspaceId;
 
-    tmpStorage = fs.mkdtempSync(path.join(process.cwd(), 'storage', '.test-logo-'));
+    tmpStorage = fs.mkdtempSync(path.join(os.tmpdir(), 'titiptrack-test-logo-'));
     prevStorageDir = process.env.STORAGE_DIR;
     process.env.STORAGE_DIR = tmpStorage;
   });
