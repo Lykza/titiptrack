@@ -18,6 +18,7 @@ import {
   registerPartnerAccount,
   submitLinkedPartnerReconciliation,
   submitLinkedPartnerReturn,
+  unlinkPartnerStore,
 } from '@/modules/partners/application/partner-account-service';
 import {
   generatePartnerPortalToken,
@@ -327,6 +328,13 @@ describe('Partner Portal integration (/mitra/[token])', () => {
     });
     await expect(
       getLinkedPartnerPortalView(db, otherAcc.account.id, partnerId)
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    // Akun mitra dapat memutuskan koneksi toko dengan aman tanpa menghapus data produsen
+    await unlinkPartnerStore(db, loginRes.account.id, partnerId);
+    expect(await listLinkedPartnerStores(db, loginRes.account.id)).toHaveLength(0);
+    await expect(
+      getLinkedPartnerPortalView(db, loginRes.account.id, partnerId)
     ).rejects.toBeInstanceOf(NotFoundError);
 
     // Jika produsen mencabut akses portal, akun mitra tidak bisa mengakses lagi

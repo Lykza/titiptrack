@@ -384,6 +384,32 @@ export async function claimPartnerStoreByCode(
   };
 }
 
+export async function unlinkPartnerStore(
+  db: AppDatabase,
+  partnerAccountId: string,
+  partnerId: string
+): Promise<void> {
+  const existing = await db
+    .select({ id: partnerAccountLinks.id })
+    .from(partnerAccountLinks)
+    .where(
+      and(
+        eq(partnerAccountLinks.partnerAccountId, partnerAccountId),
+        eq(partnerAccountLinks.partnerId, partnerId)
+      )
+    )
+    .get();
+
+  if (!existing) {
+    throw new NotFoundError('Koneksi toko tidak ditemukan.');
+  }
+
+  await db
+    .delete(partnerAccountLinks)
+    .where(eq(partnerAccountLinks.id, existing.id))
+    .run();
+}
+
 export async function listLinkedPartnerStores(
   db: AppDatabase,
   partnerAccountId: string
