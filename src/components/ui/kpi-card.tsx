@@ -34,11 +34,11 @@ export function KpiCard({
 }: KpiCardProps) {
   return (
     <Card
-      className="transition-all duration-150 hover:border-[#99F6E4] hover:shadow-[0_8px_24px_rgba(15,118,110,0.09)]"
-      bodyClassName="p-5 lg:p-6"
+      className="h-full transition-all duration-150 hover:border-[#99F6E4] hover:shadow-[0_8px_24px_rgba(15,118,110,0.09)]"
+      bodyClassName="flex h-full flex-col p-5 lg:p-6"
     >
       <div className="flex items-start justify-between gap-3">
-        <p className="text-xs font-bold uppercase tracking-wide text-[#4E6B6E]">{label}</p>
+        <p className="text-sm font-medium text-[#4E6B6E]">{label}</p>
         {icon && (
           <span
             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconToneClasses[iconTone]}`}
@@ -49,11 +49,11 @@ export function KpiCard({
         )}
       </div>
       <p
-        className={`font-display mt-1.5 text-2xl font-semibold leading-tight tracking-tight tabular-nums lg:mt-2 lg:text-3xl ${valueClassName}`}
+        className={`font-display mt-2 text-2xl font-bold leading-tight tracking-tight tabular-nums lg:mt-2.5 lg:text-[28px] ${valueClassName}`}
       >
         {value}
       </p>
-      {footer && <div className="mt-2 lg:mt-2.5">{footer}</div>}
+      {footer && <div className="mt-auto pt-2.5">{footer}</div>}
     </Card>
   );
 }

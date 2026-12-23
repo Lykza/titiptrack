@@ -164,12 +164,22 @@ describe('Phase 8 integration: dashboard KPIs and operational/financial reports'
     const dash = await getDashboardSummary(db, wsId);
     expect(dash.kpis.totalPartnerStockUnits).toBe(9); // 5 (A) + 4 (B)
     expect(dash.kpis.totalReturnTransitUnits).toBe(2); // 2 (B)
+    expect(dash.kpis.activePartnersCount).toBe(2);
+    expect(dash.kpis.activeProductsCount).toBe(1);
     expect(dash.kpis.pendingReturnsCount).toBe(1);
     expect(dash.kpis.unbilledFinalReconciliationsCount).toBe(1); // recB
     expect(dash.kpis.unbilledObligationTotal).toBe(72_000); // 4 * 18,000
     expect(dash.kpis.outstandingInvoicesCount).toBe(1);
     expect(dash.kpis.totalOutstandingAmount).toBe(95_000);
     expect(dash.kpis.draftConsignmentsCount).toBe(1);
+    expect(dash.monthlyTrend).toHaveLength(6);
+    const decPoint = dash.monthlyTrend.find((m) => m.month === '2026-12');
+    expect(decPoint?.netSales).toBe(252_000);
+    expect(decPoint?.paymentsReceived).toBe(100_000);
+    expect(dash.topPartners).toHaveLength(2);
+    expect(dash.topPartners[0]?.partnerName).toBe('Toko A');
+    expect(dash.topPartners[0]?.partnerStockUnits).toBe(5);
+    expect(dash.topPartners[0]?.outstandingAmount).toBe(95_000);
     expect(dash.recentPayments).toHaveLength(1);
     expect(dash.recentActivities.length).toBeGreaterThan(0);
 

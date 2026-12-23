@@ -49,11 +49,19 @@ export function SidebarNav({
   onToggleCollapse,
 }: SidebarNavProps) {
   const pathname = usePathname();
+  const [pendingNav, setPendingNav] = React.useState<{
+    href: string;
+    fromPathname: string;
+  } | null>(null);
   const [tooltip, setTooltip] = React.useState<{
     label: string;
     top: number;
     left: number;
   } | null>(null);
+
+  const isNavigating =
+    pendingNav !== null && pendingNav.fromPathname === pathname && pendingNav.href !== pathname;
+  const activePath = isNavigating ? pendingNav.href : pathname;
 
   function showTooltip(event: React.MouseEvent<HTMLElement> | React.FocusEvent<HTMLElement>, label: string) {
     if (!collapsed) return;
@@ -152,7 +160,7 @@ export function SidebarNav({
               {group.items.map((item) => {
                 const Icon = iconMap[item.icon];
                 const isActive =
-                  item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+                  item.href === '/' ? activePath === '/' : activePath.startsWith(item.href);
 
                 if (!item.enabled) {
                   return (
@@ -185,6 +193,9 @@ export function SidebarNav({
                     <Link
                       href={item.href}
                       onClick={() => {
+                        if (item.href !== pathname) {
+                          setPendingNav({ href: item.href, fromPathname: pathname });
+                        }
                         hideTooltip();
                         onNavigate?.();
                       }}
@@ -232,6 +243,18 @@ export function SidebarNav({
           </div>
         ))}
       </nav>
+
+      {isNavigating &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-x-0 top-0 z-[9998] h-0.5 overflow-hidden bg-[#CCFBF1]"
+          >
+            <div className="h-full w-1/2 animate-pulse bg-[#0D9488]" />
+          </div>,
+          document.body
+        )}
 
       {collapsed &&
         tooltip &&

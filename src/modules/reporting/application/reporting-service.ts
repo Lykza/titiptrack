@@ -15,13 +15,29 @@ import {
   stockLedger,
   users,
 } from '@/db/schema';
-import { witaDateRangeToUtc } from '@/lib/date';
+import { todayBusinessDate, witaDateRangeToUtc } from '@/lib/date';
 import { getRecordedPaidMap } from '@/modules/finance/application/invoice-service';
+
+export interface DashboardMonthlyPoint {
+  month: string; // YYYY-MM
+  label: string; // e.g. 'Jul', 'Agu'
+  netSales: number;
+  paymentsReceived: number;
+}
+
+export interface DashboardTopPartner {
+  partnerId: string;
+  partnerName: string;
+  partnerStockUnits: number;
+  outstandingAmount: number;
+}
 
 export interface DashboardSummary {
   kpis: {
     totalPartnerStockUnits: number;
     totalReturnTransitUnits: number;
+    activePartnersCount: number;
+    activeProductsCount: number;
     unbilledFinalReconciliationsCount: number;
     unbilledObligationTotal: number;
     outstandingInvoicesCount: number;
@@ -30,6 +46,8 @@ export interface DashboardSummary {
     draftReconciliationsCount: number;
     pendingReturnsCount: number;
   };
+  monthlyTrend: DashboardMonthlyPoint[];
+  topPartners: DashboardTopPartner[];
   unpaidInvoices: {
     id: string;
     invoiceNumber: string | null;
@@ -139,18 +157,50 @@ export async function getDashboardSummary(
   db: AppDatabase,
   workspaceId: string
 ): Promise<DashboardSummary> {
-  // 1. Live stock balances across PARTNER and RETURN_TRANSIT
-  const stockAgg = await db
-    .select({
-      partnerUnits: sql<number>`COALESCE(SUM(CASE WHEN ${stockLedger.locationTo} = 'PARTNER' THEN ${stockLedger.quantity} WHEN ${stockLedger.locationFrom} = 'PARTNER' THEN -${stockLedger.quantity} ELSE 0 END), 0)`,
-      transitUnits: sql<number>`COALESCE(SUM(CASE WHEN ${stockLedger.locationTo} = 'RETURN_TRANSIT' THEN ${stockLedger.quantity} WHEN ${stockLedger.locationFrom} = 'RETURN_TRANSIT' THEN -${stockLedger.quantity} ELSE 0 END), 0)`,
-    })
-    .from(stockLedger)
-    .where(eq(stockLedger.workspaceId, workspaceId))
-    .get();
+  // Prepare 6-month trend buckets up front so all independent queries run in one parallel batch
+  const todayStr = todayBusinessDate();
+  const [curYear, curMonth] = todayStr.split('-').map(Number);
+  const monthFormatter = new Intl.DateTimeFormat('id-ID', { month: 'short' });
+  const monthBuckets: DashboardMonthlyPoint[] = [];
+  for (let offset = 5; offset >= 0; offset -= 1) {
+    const dt = new Date(Date.UTC(curYear!, curMonth! - 1 - offset, 1));
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    monthBuckets.push({
+      month: `${y}-${m}`,
+      label: monthFormatter.format(dt),
+      netSales: 0,
+      paymentsReceived: 0,
+    });
+  }
+  const earliestMonthStart = `${monthBuckets[0]!.month}-01`;
+  const lastDayOfCurrentMonth = new Date(Date.UTC(curYear!, curMonth!, 0)).getUTCDate();
+  const latestMonthEnd = `${curYear}-${String(curMonth).padStart(2, '0')}-${String(lastDayOfCurrentMonth).padStart(2, '0')}`;
 
-  // 2. Draft counts
-  const [draftConsignmentRow, draftRecRow] = await Promise.all([
+  // Stage 1: Execute all independent queries in parallel (1 network wave instead of ~9 sequential waits)
+  const [
+    stockAgg,
+    draftConsignmentRow,
+    draftRecRow,
+    finalRecs,
+    openInvoiceRows,
+    pendingReturnsAll,
+    recentPayments,
+    recentActivities,
+    activePartnerCountRow,
+    activeProductCountRow,
+    partnerStockRows,
+    trendRecRows,
+    trendPayRows,
+  ] = await Promise.all([
+    db
+      .select({
+        partnerUnits: sql<number>`COALESCE(SUM(CASE WHEN ${stockLedger.locationTo} = 'PARTNER' THEN ${stockLedger.quantity} WHEN ${stockLedger.locationFrom} = 'PARTNER' THEN -${stockLedger.quantity} ELSE 0 END), 0)`,
+        transitUnits: sql<number>`COALESCE(SUM(CASE WHEN ${stockLedger.locationTo} = 'RETURN_TRANSIT' THEN ${stockLedger.quantity} WHEN ${stockLedger.locationFrom} = 'RETURN_TRANSIT' THEN -${stockLedger.quantity} ELSE 0 END), 0)`,
+      })
+      .from(stockLedger)
+      .where(eq(stockLedger.workspaceId, workspaceId))
+      .get(),
     db
       .select({ cnt: sql<number>`COUNT(*)` })
       .from(consignments)
@@ -161,74 +211,171 @@ export async function getDashboardSummary(
       .from(reconciliations)
       .where(and(eq(reconciliations.workspaceId, workspaceId), eq(reconciliations.status, 'DRAFT')))
       .get(),
-  ]);
-
-  // 3. Final reconciliations not yet attached to an active invoice
-  const finalRecs = await db
-    .select({ id: reconciliations.id })
-    .from(reconciliations)
-    .where(and(eq(reconciliations.workspaceId, workspaceId), eq(reconciliations.status, 'FINAL')))
-    .all();
-
-  let unbilledFinalReconciliationsCount = 0;
-  let unbilledObligationTotal = 0;
-
-  if (finalRecs.length > 0) {
-    const finalIds = finalRecs.map((r) => r.id);
-    const activeLinks = await db
-      .select({ reconciliationId: invoiceReconciliations.reconciliationId })
-      .from(invoiceReconciliations)
+    db
+      .select({ id: reconciliations.id })
+      .from(reconciliations)
+      .where(and(eq(reconciliations.workspaceId, workspaceId), eq(reconciliations.status, 'FINAL')))
+      .all(),
+    db
+      .select({
+        id: invoices.id,
+        invoiceNumber: invoices.invoiceNumber,
+        partnerId: invoices.partnerId,
+        partnerName: partners.name,
+        issueDate: invoices.issueDate,
+        dueDate: invoices.dueDate,
+        totalAmount: invoices.totalAmount,
+        status: invoices.status,
+      })
+      .from(invoices)
+      .innerJoin(partners, eq(invoices.partnerId, partners.id))
       .where(
         and(
-          inArray(invoiceReconciliations.reconciliationId, finalIds),
-          eq(invoiceReconciliations.isActive, true)
+          eq(invoices.workspaceId, workspaceId),
+          inArray(invoices.status, ['ISSUED', 'PARTIALLY_PAID'])
         )
       )
-      .all();
-
-    const billedSet = new Set(activeLinks.map((l) => l.reconciliationId));
-    const unbilledIds = finalIds.filter((id) => !billedSet.has(id));
-    unbilledFinalReconciliationsCount = unbilledIds.length;
-
-    if (unbilledIds.length > 0) {
-      const obligRow = await db
-        .select({
-          total: sql<number>`COALESCE(SUM(${reconciliationItems.netSales} + ${reconciliationItems.damageChargeTotal} + ${reconciliationItems.lossChargeTotal}), 0)`,
-        })
-        .from(reconciliationItems)
-        .where(inArray(reconciliationItems.reconciliationId, unbilledIds))
-        .get();
-      unbilledObligationTotal = Number(obligRow?.total ?? 0);
-    }
-  }
-
-  // 4. Outstanding invoices
-  const openInvoiceRows = await db
-    .select({
-      id: invoices.id,
-      invoiceNumber: invoices.invoiceNumber,
-      partnerId: invoices.partnerId,
-      partnerName: partners.name,
-      issueDate: invoices.issueDate,
-      dueDate: invoices.dueDate,
-      totalAmount: invoices.totalAmount,
-      status: invoices.status,
-    })
-    .from(invoices)
-    .innerJoin(partners, eq(invoices.partnerId, partners.id))
-    .where(
-      and(
-        eq(invoices.workspaceId, workspaceId),
-        inArray(invoices.status, ['ISSUED', 'PARTIALLY_PAID'])
+      .orderBy(asc(invoices.dueDate), asc(invoices.issueDate))
+      .all(),
+    db
+      .select({
+        id: returnRecords.id,
+        partnerName: partners.name,
+        productName: products.name,
+        productUnit: products.unit,
+        quantity: returnRecords.quantity,
+        condition: returnRecords.condition,
+        reportedAt: returnRecords.reportedAt,
+      })
+      .from(returnRecords)
+      .innerJoin(partners, eq(returnRecords.partnerId, partners.id))
+      .innerJoin(products, eq(returnRecords.productId, products.id))
+      .where(and(eq(returnRecords.workspaceId, workspaceId), eq(returnRecords.status, 'IN_TRANSIT')))
+      .orderBy(desc(returnRecords.reportedAt))
+      .all(),
+    db
+      .select({
+        id: payments.id,
+        paymentNumber: payments.paymentNumber,
+        partnerName: partners.name,
+        paymentDate: payments.paymentDate,
+        paymentMethod: payments.paymentMethod,
+        amount: payments.amount,
+      })
+      .from(payments)
+      .innerJoin(partners, eq(payments.partnerId, partners.id))
+      .where(and(eq(payments.workspaceId, workspaceId), eq(payments.status, 'RECORDED')))
+      .orderBy(desc(payments.paymentDate), desc(payments.createdAt))
+      .limit(5)
+      .all(),
+    db
+      .select({
+        id: auditLogs.id,
+        action: auditLogs.action,
+        entityType: auditLogs.entityType,
+        createdAt: auditLogs.createdAt,
+        userName: users.name,
+      })
+      .from(auditLogs)
+      .leftJoin(users, eq(auditLogs.userId, users.id))
+      .where(eq(auditLogs.workspaceId, workspaceId))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(8)
+      .all(),
+    db
+      .select({ cnt: sql<number>`COUNT(*)` })
+      .from(partners)
+      .where(and(eq(partners.workspaceId, workspaceId), eq(partners.isActive, true)))
+      .get(),
+    db
+      .select({ cnt: sql<number>`COUNT(*)` })
+      .from(products)
+      .where(and(eq(products.workspaceId, workspaceId), eq(products.isActive, true)))
+      .get(),
+    db
+      .select({
+        partnerId: partners.id,
+        partnerName: partners.name,
+        partnerUnits: sql<number>`COALESCE(SUM(CASE WHEN ${stockLedger.locationTo} = 'PARTNER' THEN ${stockLedger.quantity} WHEN ${stockLedger.locationFrom} = 'PARTNER' THEN -${stockLedger.quantity} ELSE 0 END), 0)`,
+      })
+      .from(partners)
+      .leftJoin(
+        stockLedger,
+        and(eq(stockLedger.partnerId, partners.id), eq(stockLedger.workspaceId, workspaceId))
       )
-    )
-    .orderBy(asc(invoices.dueDate), asc(invoices.issueDate))
-    .all();
+      .where(and(eq(partners.workspaceId, workspaceId), eq(partners.isActive, true)))
+      .groupBy(partners.id, partners.name)
+      .all(),
+    db
+      .select({
+        periodEnd: reconciliations.periodEnd,
+        netSales: reconciliationItems.netSales,
+      })
+      .from(reconciliationItems)
+      .innerJoin(reconciliations, eq(reconciliationItems.reconciliationId, reconciliations.id))
+      .where(
+        and(
+          eq(reconciliations.workspaceId, workspaceId),
+          eq(reconciliations.status, 'FINAL'),
+          gte(reconciliations.periodEnd, earliestMonthStart),
+          lte(reconciliations.periodEnd, latestMonthEnd)
+        )
+      )
+      .all(),
+    db
+      .select({
+        paymentDate: payments.paymentDate,
+        amount: payments.amount,
+      })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.workspaceId, workspaceId),
+          eq(payments.status, 'RECORDED'),
+          gte(payments.paymentDate, earliestMonthStart),
+          lte(payments.paymentDate, latestMonthEnd)
+        )
+      )
+      .all(),
+  ]);
 
-  const paidMap = await getRecordedPaidMap(
-    db,
-    openInvoiceRows.map((i) => i.id)
-  );
+  // Stage 2: Dependent lookups run in parallel
+  const finalIds = finalRecs.map((r) => r.id);
+  const openInvoiceIds = openInvoiceRows.map((i) => i.id);
+
+  const [activeLinks, paidMap] = await Promise.all([
+    finalIds.length > 0
+      ? db
+          .select({ reconciliationId: invoiceReconciliations.reconciliationId })
+          .from(invoiceReconciliations)
+          .where(
+            and(
+              inArray(invoiceReconciliations.reconciliationId, finalIds),
+              eq(invoiceReconciliations.isActive, true)
+            )
+          )
+          .all()
+      : Promise.resolve([]),
+    openInvoiceIds.length > 0
+      ? getRecordedPaidMap(db, openInvoiceIds)
+      : Promise.resolve(new Map<string, number>()),
+  ]);
+
+  const billedSet = new Set(activeLinks.map((l) => l.reconciliationId));
+  const unbilledIds = finalIds.filter((id) => !billedSet.has(id));
+  const unbilledFinalReconciliationsCount = unbilledIds.length;
+  let unbilledObligationTotal = 0;
+
+  if (unbilledIds.length > 0) {
+    const obligRow = await db
+      .select({
+        total: sql<number>`COALESCE(SUM(${reconciliationItems.netSales} + ${reconciliationItems.damageChargeTotal} + ${reconciliationItems.lossChargeTotal}), 0)`,
+      })
+      .from(reconciliationItems)
+      .where(inArray(reconciliationItems.reconciliationId, unbilledIds))
+      .get();
+    unbilledObligationTotal = Number(obligRow?.total ?? 0);
+  }
 
   let totalOutstandingAmount = 0;
   const unpaidInvoices = openInvoiceRows.map((inv) => {
@@ -241,61 +388,41 @@ export async function getDashboardSummary(
     };
   });
 
-  // 5. Pending returns in transit
-  const pendingReturnsAll = await db
-    .select({
-      id: returnRecords.id,
-      partnerName: partners.name,
-      productName: products.name,
-      productUnit: products.unit,
-      quantity: returnRecords.quantity,
-      condition: returnRecords.condition,
-      reportedAt: returnRecords.reportedAt,
-    })
-    .from(returnRecords)
-    .innerJoin(partners, eq(returnRecords.partnerId, partners.id))
-    .innerJoin(products, eq(returnRecords.productId, products.id))
-    .where(and(eq(returnRecords.workspaceId, workspaceId), eq(returnRecords.status, 'IN_TRANSIT')))
-    .orderBy(desc(returnRecords.reportedAt))
-    .all();
+  const outstandingByPartner = new Map<string, number>();
+  for (const inv of unpaidInvoices) {
+    outstandingByPartner.set(
+      inv.partnerId,
+      (outstandingByPartner.get(inv.partnerId) ?? 0) + inv.outstandingAmount
+    );
+  }
 
-  // 6. Recent recorded payments
-  const recentPayments = await db
-    .select({
-      id: payments.id,
-      paymentNumber: payments.paymentNumber,
-      partnerName: partners.name,
-      paymentDate: payments.paymentDate,
-      paymentMethod: payments.paymentMethod,
-      amount: payments.amount,
-    })
-    .from(payments)
-    .innerJoin(partners, eq(payments.partnerId, partners.id))
-    .where(and(eq(payments.workspaceId, workspaceId), eq(payments.status, 'RECORDED')))
-    .orderBy(desc(payments.paymentDate), desc(payments.createdAt))
-    .limit(5)
-    .all();
+  const topPartners: DashboardTopPartner[] = partnerStockRows
+    .map((row) => ({
+      partnerId: row.partnerId,
+      partnerName: row.partnerName,
+      partnerStockUnits: Math.max(0, Number(row.partnerUnits ?? 0)),
+      outstandingAmount: outstandingByPartner.get(row.partnerId) ?? 0,
+    }))
+    .filter((p) => p.partnerStockUnits > 0 || p.outstandingAmount > 0)
+    .sort((a, b) => b.partnerStockUnits - a.partnerStockUnits || b.outstandingAmount - a.outstandingAmount)
+    .slice(0, 5);
 
-  // 7. Recent audit activities
-  const recentActivities = await db
-    .select({
-      id: auditLogs.id,
-      action: auditLogs.action,
-      entityType: auditLogs.entityType,
-      createdAt: auditLogs.createdAt,
-      userName: users.name,
-    })
-    .from(auditLogs)
-    .leftJoin(users, eq(auditLogs.userId, users.id))
-    .where(eq(auditLogs.workspaceId, workspaceId))
-    .orderBy(desc(auditLogs.createdAt))
-    .limit(8)
-    .all();
+  const bucketMap = new Map(monthBuckets.map((b) => [b.month, b]));
+  for (const row of trendRecRows) {
+    const bucket = bucketMap.get(row.periodEnd.slice(0, 7));
+    if (bucket) bucket.netSales += Number(row.netSales ?? 0);
+  }
+  for (const row of trendPayRows) {
+    const bucket = bucketMap.get(row.paymentDate.slice(0, 7));
+    if (bucket) bucket.paymentsReceived += Number(row.amount ?? 0);
+  }
 
   return {
     kpis: {
       totalPartnerStockUnits: Number(stockAgg?.partnerUnits ?? 0),
       totalReturnTransitUnits: Number(stockAgg?.transitUnits ?? 0),
+      activePartnersCount: Number(activePartnerCountRow?.cnt ?? 0),
+      activeProductsCount: Number(activeProductCountRow?.cnt ?? 0),
       unbilledFinalReconciliationsCount,
       unbilledObligationTotal,
       outstandingInvoicesCount: unpaidInvoices.length,
@@ -304,6 +431,8 @@ export async function getDashboardSummary(
       draftReconciliationsCount: Number(draftRecRow?.cnt ?? 0),
       pendingReturnsCount: pendingReturnsAll.length,
     },
+    monthlyTrend: monthBuckets,
+    topPartners,
     unpaidInvoices: unpaidInvoices.slice(0, 5),
     pendingReturns: pendingReturnsAll.slice(0, 5),
     recentPayments,

@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { NextResponse } from 'next/server';
@@ -38,11 +39,11 @@ export function clearSessionCookie(response: NextResponse): void {
   });
 }
 
-export async function getCurrentSession(): Promise<{
+export const getCurrentSession = cache(async (): Promise<{
   db: AppDatabase;
   user: AuthUser | null;
   rawToken: string | null;
-}> {
+}> => {
   const db = await getReadyDb();
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value ?? null;
@@ -51,7 +52,7 @@ export async function getCurrentSession(): Promise<{
   }
   const user = await getSessionUser(db, rawToken);
   return { db, user, rawToken };
-}
+});
 
 /** Server-side API guard that rejects unauthenticated requests with HTTP 401. */
 export async function requireApiAdmin(): Promise<{
@@ -67,15 +68,15 @@ export async function requireApiAdmin(): Promise<{
 }
 
 /** Server Component guard that routes first-time users to /setup or unauthenticated users to /login. */
-export async function requirePageAdmin(): Promise<{
+export const requirePageAdmin = cache(async (): Promise<{
   db: AppDatabase;
   user: AuthUser;
   workspaceId: string;
-}> {
+}> => {
   const { db, user } = await getCurrentSession();
   if (user) {
     return { db, user, workspaceId: user.workspaceId };
   }
   const initialized = await hasAnyUsers(db);
   redirect(initialized ? '/login' : '/setup');
-}
+});
