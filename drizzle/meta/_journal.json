@@ -57,6 +57,13 @@
       "when": 1797918083497,
       "tag": "0007_faulty_groot",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798023683453,
+      "tag": "0008_quick_banshee",
+      "breakpoints": true
     }
   ]
 }

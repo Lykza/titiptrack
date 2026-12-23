@@ -8,9 +8,10 @@ import { Button } from '@/components/ui/button';
 interface MobileDrawerProps {
   open: boolean;
   onClose: () => void;
+  plan?: 'FREE' | 'PRO';
 }
 
-export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
+export function MobileDrawer({ open, onClose, plan = 'FREE' }: MobileDrawerProps) {
   React.useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -43,7 +44,7 @@ export function MobileDrawer({ open, onClose }: MobileDrawerProps) {
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
-        <SidebarNav onNavigate={onClose} />
+        <SidebarNav onNavigate={onClose} plan={plan} />
       </div>
     </div>
   );

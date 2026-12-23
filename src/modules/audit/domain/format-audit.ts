@@ -48,6 +48,7 @@ const ACTION_LABELS: Record<string, string> = {
   DOCUMENT_PDF_GENERATED: 'Dokumen PDF dibuat',
   BACKUP_EXPORTED: 'Backup data diekspor',
   BACKUP_RESTORED: 'Data dipulihkan dari backup',
+  WORKSPACE_PLAN_UPDATED: 'Paket langganan usaha diperbarui',
 };
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -66,6 +67,7 @@ const ENTITY_LABELS: Record<string, string> = {
   payments: 'Pembayaran',
   documents: 'Dokumen PDF',
   backup: 'Backup & Restore',
+  workspaces: 'Paket Usaha',
 };
 
 export function formatAuditAction(action: string): string {

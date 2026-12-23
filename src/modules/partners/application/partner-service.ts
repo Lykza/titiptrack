@@ -22,6 +22,7 @@ import {
 import { nowUtcIso } from '@/lib/date';
 import { ConflictError, NotFoundError } from '@/lib/errors';
 import { recordAudit } from '@/modules/audit/application/audit-service';
+import { assertCanCreatePartner } from '@/modules/plans/application/plan-service';
 import type { PartnerFormInput } from '../domain/validation';
 import { normalizeWhatsappNumber } from '../domain/whatsapp';
 
@@ -360,6 +361,8 @@ export async function createPartner(
   const id = randomUUID();
 
   await runWriteTransaction(db, async (tx) => {
+    await assertCanCreatePartner(tx, workspaceId);
+
     await tx
       .insert(partners)
       .values({

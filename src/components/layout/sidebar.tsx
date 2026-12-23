@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Crown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import {
   AgreementsIcon,
   ConsignmentsIcon,
@@ -41,12 +41,14 @@ interface SidebarNavProps {
   onNavigate?: () => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
+  plan?: 'FREE' | 'PRO';
 }
 
 export function SidebarNav({
   onNavigate,
   collapsed = false,
   onToggleCollapse,
+  plan = 'FREE',
 }: SidebarNavProps) {
   const pathname = usePathname();
   const [pendingNav, setPendingNav] = React.useState<{
@@ -243,6 +245,35 @@ export function SidebarNav({
           </div>
         ))}
       </nav>
+
+      {!collapsed && (
+        <div className="border-t border-white/15 p-3">
+          {plan === 'PRO' ? (
+            <Link
+              href="/settings/business#paket"
+              onClick={() => onNavigate?.()}
+              className="flex items-center justify-between rounded-xl bg-white/10 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-white/15"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Crown className="h-3.5 w-3.5 text-[#5EEAD4]" aria-hidden="true" />
+                Paket Pro
+              </span>
+              <span className="text-[11px] text-teal-100/80">Aktif</span>
+            </Link>
+          ) : (
+            <Link
+              href="/settings/business#paket"
+              onClick={() => onNavigate?.()}
+              className="flex items-center justify-between rounded-xl bg-white/10 px-3 py-2 text-xs transition-colors hover:bg-white/18"
+            >
+              <span className="font-medium text-white/90">Paket Gratis</span>
+              <span className="rounded-md bg-[#CCFBF1] px-2 py-0.5 text-[11px] font-semibold text-[#0F766E]">
+                Upgrade Pro
+              </span>
+            </Link>
+          )}
+        </div>
+      )}
 
       {isNavigating &&
         typeof document !== 'undefined' &&

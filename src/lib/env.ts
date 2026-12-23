@@ -10,6 +10,8 @@ export interface AppEnv {
   appTimezone: string;
   firebaseProjectId: string | null;
   allowedAdminEmails: string[];
+  superAdminEmails: string[];
+  supportWhatsapp: string;
 }
 
 export function isRemoteLibsqlUrl(url: string): boolean {
@@ -65,6 +67,13 @@ export function getAppEnv(): AppEnv {
     .map((email) => email.trim().toLowerCase())
     .filter((email) => email.length > 0);
 
+  const superAdminEmails = (process.env.SUPER_ADMIN_EMAILS || '')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter((email) => email.length > 0);
+
+  const supportWhatsapp = (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '').replace(/\D/g, '');
+
   return {
     databasePath,
     databaseUrl,
@@ -75,5 +84,7 @@ export function getAppEnv(): AppEnv {
     appTimezone: process.env.APP_TIMEZONE || 'Asia/Makassar',
     firebaseProjectId,
     allowedAdminEmails,
+    superAdminEmails,
+    supportWhatsapp,
   };
 }

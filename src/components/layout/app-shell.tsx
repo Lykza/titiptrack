@@ -8,6 +8,7 @@ import { MobileDrawer } from './mobile-drawer';
 interface AppShellProps {
   userName: string;
   userEmail: string;
+  plan?: 'FREE' | 'PRO';
   children: React.ReactNode;
 }
 
@@ -35,7 +36,7 @@ function getSidebarServerSnapshot(): boolean {
   return false;
 }
 
-export function AppShell({ userName, userEmail, children }: AppShellProps) {
+export function AppShell({ userName, userEmail, plan = 'FREE', children }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const collapsed = React.useSyncExternalStore(
     subscribeSidebar,
@@ -61,11 +62,11 @@ export function AppShell({ userName, userEmail, children }: AppShellProps) {
         }`}
       >
         <div className="sticky top-0 h-screen">
-          <SidebarNav collapsed={collapsed} onToggleCollapse={toggleSidebar} />
+          <SidebarNav collapsed={collapsed} onToggleCollapse={toggleSidebar} plan={plan} />
         </div>
       </aside>
 
-      <MobileDrawer open={mobileOpen} onClose={() => setMobileOpen(false)} />
+      <MobileDrawer open={mobileOpen} onClose={() => setMobileOpen(false)} plan={plan} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Header

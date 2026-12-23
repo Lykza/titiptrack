@@ -21,6 +21,7 @@ import {
   getPartnerProductStock,
   listLedgerBySource,
 } from '@/modules/inventory/application/ledger-service';
+import { assertCanCreateConsignments } from '@/modules/plans/application/plan-service';
 import {
   buildConsignmentItemSnapshot,
   computeConsignmentLineSummary,
@@ -783,9 +784,10 @@ export async function createConsignment(
   input: CreateConsignmentInput
 ): Promise<ConsignmentDetailView> {
   const now = nowUtcIso();
-  const id = await runWriteTransaction(db, (tx) =>
-    insertConsignmentInTx(tx, workspaceId, userId, input, now)
-  );
+  const id = await runWriteTransaction(db, async (tx) => {
+    await assertCanCreateConsignments(tx, workspaceId, 1);
+    return insertConsignmentInTx(tx, workspaceId, userId, input, now);
+  });
   return getConsignmentDetail(db, workspaceId, id);
 }
 
@@ -797,6 +799,7 @@ export async function createBatchConsignments(
 ): Promise<ConsignmentDetailView[]> {
   const now = nowUtcIso();
   const createdIds = await runWriteTransaction(db, async (tx) => {
+    await assertCanCreateConsignments(tx, workspaceId, input.allocations.length);
     const ids: string[] = [];
     for (const alloc of input.allocations) {
       const id = await insertConsignmentInTx(

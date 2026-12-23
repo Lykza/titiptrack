@@ -26,6 +26,7 @@ import {
   getPartnerProductStock,
 } from '@/modules/inventory/application/ledger-service';
 import { createPartner } from '@/modules/partners/application/partner-service';
+import { setWorkspacePlan } from '@/modules/plans/application/plan-service';
 import {
   createProduct,
   setProductActive,
@@ -333,6 +334,7 @@ describe('Phase 3 integration: consignments, snapshots, and stock ledger movemen
   });
 
   it('previews and distributes one product across multiple partners atomically', async () => {
+    await setWorkspacePlan(db, adminId, wsId, 'PRO');
     const product = await createProduct(db, wsId, adminId, {
       name: 'Kue Nastar',
       sku: 'KNS-01',

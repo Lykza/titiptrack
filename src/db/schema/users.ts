@@ -3,6 +3,8 @@ import { sqliteTable, text, integer, uniqueIndex, index } from 'drizzle-orm/sqli
 export const workspaces = sqliteTable('workspaces', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  plan: text('plan', { enum: ['FREE', 'PRO'] }).notNull().default('FREE'),
+  planUpdatedAt: text('plan_updated_at'),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

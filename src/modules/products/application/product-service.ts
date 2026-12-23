@@ -14,6 +14,7 @@ import { nowUtcIso } from '@/lib/date';
 import { ConflictError, NotFoundError } from '@/lib/errors';
 import { percentToBps } from '@/lib/money';
 import { recordAudit } from '@/modules/audit/application/audit-service';
+import { assertCanCreateProduct } from '@/modules/plans/application/plan-service';
 import type { ProductFormInput } from '../domain/validation';
 
 export interface ProductListFilter {
@@ -75,6 +76,8 @@ export async function createProduct(
   const commissionBps = percentToBps(input.defaultCommissionPercent);
 
   await runWriteTransaction(db, async (tx) => {
+    await assertCanCreateProduct(tx, workspaceId);
+
     if (input.sku) {
       const duplicate = await tx
         .select({ id: products.id })

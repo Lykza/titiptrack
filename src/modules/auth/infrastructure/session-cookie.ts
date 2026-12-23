@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import type { NextResponse } from 'next/server';
 import { getReadyDb, type AppDatabase } from '@/db';
 import { getAppEnv } from '@/lib/env';
-import { UnauthorizedError } from '@/lib/errors';
+import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import {
   getSessionUser,
   hasAnyUsers,
@@ -79,4 +79,30 @@ export const requirePageAdmin = cache(async (): Promise<{
   }
   const initialized = await hasAnyUsers(db);
   redirect(initialized ? '/login' : '/setup');
+});
+
+/** Super-admin API guard restricted to emails listed in SUPER_ADMIN_EMAILS. */
+export async function requireSuperAdminApi(): Promise<{
+  db: AppDatabase;
+  user: AuthUser;
+}> {
+  const { db, user } = await requireApiAdmin();
+  const env = getAppEnv();
+  if (!env.superAdminEmails.includes(user.email.toLowerCase())) {
+    throw new ForbiddenError('Akses ditolak: khusus pengelola aplikasi.');
+  }
+  return { db, user };
+}
+
+/** Super-admin page guard redirecting non-super-admins back to dashboard. */
+export const requireSuperAdminPage = cache(async (): Promise<{
+  db: AppDatabase;
+  user: AuthUser;
+}> => {
+  const { db, user } = await requirePageAdmin();
+  const env = getAppEnv();
+  if (!env.superAdminEmails.includes(user.email.toLowerCase())) {
+    redirect('/');
+  }
+  return { db, user };
 });
