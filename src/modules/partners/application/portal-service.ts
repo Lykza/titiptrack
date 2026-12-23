@@ -99,14 +99,26 @@ export interface PartnerPortalView {
   }[];
 }
 
+const PORTAL_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function createPortalCodeCandidate(): string {
+  const bytes = randomBytes(6);
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += PORTAL_CODE_CHARS[bytes[i]! % PORTAL_CODE_CHARS.length]!;
+  }
+  return out;
+}
+
 export async function generatePartnerPortalToken(
   db: AppDatabase,
   workspaceId: string,
   userId: string,
   partnerId: string
-): Promise<{ portalToken: string; portalTokenUpdatedAt: string }> {
+): Promise<{ portalToken: string; portalCode: string; portalTokenUpdatedAt: string }> {
   const token = randomBytes(24).toString('base64url');
   const now = nowUtcIso();
+  let portalCode = createPortalCodeCandidate();
 
   await runWriteTransaction(db, async (tx) => {
     const existing = await tx
@@ -119,10 +131,22 @@ export async function generatePartnerPortalToken(
       throw new NotFoundError('Toko mitra tidak ditemukan.');
     }
 
+    // Ensure portalCode uniqueness
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const collision = await tx
+        .select({ id: partners.id })
+        .from(partners)
+        .where(eq(partners.portalCode, portalCode))
+        .get();
+      if (!collision) break;
+      portalCode = createPortalCodeCandidate();
+    }
+
     await tx
       .update(partners)
       .set({
         portalToken: token,
+        portalCode,
         portalTokenUpdatedAt: now,
         updatedAt: now,
       })
@@ -139,7 +163,7 @@ export async function generatePartnerPortalToken(
     });
   });
 
-  return { portalToken: token, portalTokenUpdatedAt: now };
+  return { portalToken: token, portalCode, portalTokenUpdatedAt: now };
 }
 
 export async function revokePartnerPortalToken(
@@ -165,6 +189,7 @@ export async function revokePartnerPortalToken(
       .update(partners)
       .set({
         portalToken: null,
+        portalCode: null,
         portalTokenUpdatedAt: now,
         updatedAt: now,
       })
@@ -180,6 +205,24 @@ export async function revokePartnerPortalToken(
       afterData: { partnerName: existing.name },
     });
   });
+}
+
+export async function findWorkspaceOwnerUserId(
+  db: AppDatabase,
+  workspaceId: string
+): Promise<string> {
+  const owner = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.workspaceId, workspaceId))
+    .limit(1)
+    .get();
+
+  if (!owner) {
+    throw new NotFoundError('Workspace produsen tidak ditemukan.');
+  }
+
+  return owner.id;
 }
 
 async function resolvePartnerByToken(
@@ -203,29 +246,20 @@ async function resolvePartnerByToken(
     );
   }
 
-  const owner = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.workspaceId, partner.workspaceId))
-    .limit(1)
-    .get();
-
-  if (!owner) {
-    throw new NotFoundError('Workspace produsen tidak ditemukan.');
-  }
+  const ownerUserId = await findWorkspaceOwnerUserId(db, partner.workspaceId);
 
   return {
     partner,
     workspaceId: partner.workspaceId,
-    ownerUserId: owner.id,
+    ownerUserId,
   };
 }
 
-export async function getPartnerPortalView(
+export async function getPartnerPortalViewByPartner(
   db: AppDatabase,
-  token: string
+  partner: PartnerRecord
 ): Promise<PartnerPortalView> {
-  const { partner, workspaceId } = await resolvePartnerByToken(db, token);
+  const workspaceId = partner.workspaceId;
 
   const [profile, inventory, consignments, reconciliations, invoices, returns] = await Promise.all([
     db
@@ -307,17 +341,25 @@ export async function getPartnerPortalView(
   };
 }
 
-export async function submitPartnerPortalReturn(
+export async function getPartnerPortalView(
   db: AppDatabase,
-  token: string,
+  token: string
+): Promise<PartnerPortalView> {
+  const { partner } = await resolvePartnerByToken(db, token);
+  return getPartnerPortalViewByPartner(db, partner);
+}
+
+export async function submitPartnerPortalReturnByPartner(
+  db: AppDatabase,
+  partner: PartnerRecord,
+  ownerUserId: string,
   input: PortalReturnInput
 ) {
-  const { partner, workspaceId, ownerUserId } = await resolvePartnerByToken(db, token);
   const note = input.notes.trim()
     ? `[Portal Mitra] ${input.notes.trim()}`
     : '[Portal Mitra] Pengajuan retur oleh toko mitra';
 
-  return reportStandaloneReturn(db, workspaceId, ownerUserId, {
+  return reportStandaloneReturn(db, partner.workspaceId, ownerUserId, {
     partnerId: partner.id,
     productId: input.productId,
     quantity: input.quantity,
@@ -326,17 +368,17 @@ export async function submitPartnerPortalReturn(
   });
 }
 
-export async function submitPartnerPortalReconciliation(
+export async function submitPartnerPortalReconciliationByPartner(
   db: AppDatabase,
-  token: string,
+  partner: PartnerRecord,
+  ownerUserId: string,
   input: PortalReconciliationInput
 ) {
-  const { partner, workspaceId, ownerUserId } = await resolvePartnerByToken(db, token);
   const note = input.notes.trim()
     ? `[Portal Mitra] ${input.notes.trim()}`
     : '[Portal Mitra] Laporan stok oleh toko mitra (menunggu konfirmasi produsen)';
 
-  return createReconciliation(db, workspaceId, ownerUserId, {
+  return createReconciliation(db, partner.workspaceId, ownerUserId, {
     partnerId: partner.id,
     periodStart: input.periodStart,
     periodEnd: input.periodEnd,
@@ -344,4 +386,22 @@ export async function submitPartnerPortalReconciliation(
     finalizeImmediately: false,
     items: input.items,
   });
+}
+
+export async function submitPartnerPortalReturn(
+  db: AppDatabase,
+  token: string,
+  input: PortalReturnInput
+) {
+  const { partner, ownerUserId } = await resolvePartnerByToken(db, token);
+  return submitPartnerPortalReturnByPartner(db, partner, ownerUserId, input);
+}
+
+export async function submitPartnerPortalReconciliation(
+  db: AppDatabase,
+  token: string,
+  input: PortalReconciliationInput
+) {
+  const { partner, ownerUserId } = await resolvePartnerByToken(db, token);
+  return submitPartnerPortalReconciliationByPartner(db, partner, ownerUserId, input);
 }

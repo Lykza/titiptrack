@@ -42,6 +42,7 @@ export function PartnerDetailClient({
   const [feedback, setFeedback] = React.useState<{ tone: 'success' | 'danger'; message: string } | null>(null);
   const [portalBusy, setPortalBusy] = React.useState(false);
   const [copiedPortal, setCopiedPortal] = React.useState(false);
+  const [copiedCode, setCopiedCode] = React.useState(false);
   const portalOrigin = React.useSyncExternalStore(
     React.useCallback(() => () => {}, []),
     () => window.location.origin,
@@ -104,6 +105,16 @@ export function PartnerDetailClient({
       }
     } finally {
       setPortalBusy(false);
+    }
+  }
+
+  async function handleCopyPortalCode(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      setFeedback({ tone: 'danger', message: 'Gagal menyalin kode toko ke clipboard.' });
     }
   }
 
@@ -232,13 +243,43 @@ export function PartnerDetailClient({
               </Badge>
             </div>
             <p className="text-xs text-[#475569]">
-              Bagikan tautan khusus ini agar toko mitra dapat melihat stok titipan, tagihan, melapor stok terjual, dan mengajukan retur tanpa perlu login.
+              Toko mitra dapat membuka tautan langsung atau login dengan akun sendiri di{' '}
+              <code className="font-mono text-[#0F766E]">/mitra/login</code> menggunakan Kode Toko.
             </p>
             {partner.portalToken && (
-              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
-                <code className="break-all font-mono text-[#0F172A]">
-                  {portalOrigin ? `${portalOrigin}/mitra/${partner.portalToken}` : `/mitra/${partner.portalToken}`}
-                </code>
+              <div className="mt-2 flex flex-col gap-2">
+                {partner.portalCode && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#CCFBF1] bg-[#F0FDFA] px-3 py-2 text-xs">
+                    <span className="text-[#4E6B6E]">Kode Toko:</span>
+                    <code className="font-mono text-sm font-bold tracking-wider text-[#0F766E]">
+                      {partner.portalCode}
+                    </code>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => handleCopyPortalCode(partner.portalCode!)}
+                    >
+                      {copiedCode ? (
+                        <>
+                          <Check className="h-3 w-3 text-[#16A34A]" aria-hidden="true" />
+                          <span>Tersalin</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" aria-hidden="true" />
+                          <span>Salin Kode</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
+                  <span className="text-[#4E6B6E]">Tautan Langsung:</span>
+                  <code className="break-all font-mono text-[#0F172A]">
+                    {portalOrigin ? `${portalOrigin}/mitra/${partner.portalToken}` : `/mitra/${partner.portalToken}`}
+                  </code>
+                </div>
               </div>
             )}
           </div>
@@ -270,7 +311,11 @@ export function PartnerDetailClient({
                 </Button>
                 <a
                   href={`https://wa.me/${partner.whatsappNumber}?text=${encodeURIComponent(
-                    `Halo ${partner.name}, berikut tautan Portal Mitra TitipTrack untuk cek stok titipan, lapor penjualan, dan ajukan retur:\n${portalOrigin || ''}/mitra/${partner.portalToken}`,
+                    `Halo ${partner.name}, berikut akses Portal Mitra TitipTrack untuk cek stok titipan, lapor penjualan, dan ajukan retur:\n\n1. Buka langsung tanpa login:\n${portalOrigin || ''}/mitra/${partner.portalToken}${
+                      partner.portalCode
+                        ? `\n\n2. Atau daftar/login akun sendiri di ${portalOrigin || ''}/mitra/login lalu masukkan Kode Toko: ${partner.portalCode}`
+                        : ''
+                    }`,
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"

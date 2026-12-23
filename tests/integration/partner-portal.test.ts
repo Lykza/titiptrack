@@ -9,6 +9,17 @@ import { createInvoice, voidInvoice } from '@/modules/finance/application/invoic
 import { getPartnerProductStock } from '@/modules/inventory/application/ledger-service';
 import { createPartner, setPartnerActive } from '@/modules/partners/application/partner-service';
 import {
+  claimPartnerStoreByCode,
+  getLinkedPartnerPortalView,
+  getPartnerAccountSessionUser,
+  listLinkedPartnerStores,
+  loginPartnerAccount,
+  logoutPartnerAccount,
+  registerPartnerAccount,
+  submitLinkedPartnerReconciliation,
+  submitLinkedPartnerReturn,
+} from '@/modules/partners/application/partner-account-service';
+import {
   generatePartnerPortalToken,
   getPartnerPortalView,
   revokePartnerPortalToken,
@@ -239,5 +250,92 @@ describe('Partner Portal integration (/mitra/[token])', () => {
     const allRecs = await listReconciliations(db, wsId, { partnerId });
     expect(allRecs).toHaveLength(1);
     expect(allRecs[0]?.status).toBe('DRAFT');
+  });
+
+  it('supports partner self-registration, login, store code claim across producers, and enforces revocation & isolation', async () => {
+    const { portalCode } = await generatePartnerPortalToken(db, wsId, adminId, partnerId);
+    expect(portalCode).toMatch(/^[A-Z2-9]{6}$/);
+
+    // Toko mitra daftar akun sendiri
+    const reg = await registerPartnerAccount(db, {
+      name: 'Owner Toko Berkah',
+      email: 'berkah@toko.id',
+      password: 'PasswordMitra123!',
+      whatsappNumber: '081234567890',
+    });
+    expect(reg.account.email).toBe('berkah@toko.id');
+
+    const sessionUser = await getPartnerAccountSessionUser(db, reg.rawToken);
+    expect(sessionUser?.id).toBe(reg.account.id);
+
+    // Logout & login ulang
+    await logoutPartnerAccount(db, reg.rawToken);
+    expect(await getPartnerAccountSessionUser(db, reg.rawToken)).toBeNull();
+
+    const loginRes = await loginPartnerAccount(db, {
+      email: 'berkah@toko.id',
+      password: 'PasswordMitra123!',
+    });
+
+    // Klaim kode toko (dengan huruf kecil & spasi untuk uji normalisasi)
+    const claimed = await claimPartnerStoreByCode(
+      db,
+      loginRes.account.id,
+      ` ${portalCode.toLowerCase()} `
+    );
+    expect(claimed.partnerId).toBe(partnerId);
+
+    const stores = await listLinkedPartnerStores(db, loginRes.account.id);
+    expect(stores).toHaveLength(1);
+
+    const view = await getLinkedPartnerPortalView(db, loginRes.account.id, partnerId);
+    expect(view.stockPositions[0]?.partnerQuantity).toBe(30);
+
+    // Ajukan retur & lapor penjualan lewat akun mitra
+    const ret = await submitLinkedPartnerReturn(db, loginRes.account.id, partnerId, {
+      productId,
+      quantity: 2,
+      condition: 'Kemasan sobek',
+      notes: '',
+    });
+    expect(ret.status).toBe('IN_TRANSIT');
+
+    const draft = await submitLinkedPartnerReconciliation(db, loginRes.account.id, partnerId, {
+      periodStart: '2026-01-05',
+      periodEnd: '2026-01-15',
+      notes: 'Dari akun mitra',
+      items: [
+        {
+          productId,
+          physicalRemaining: 25,
+          returnedQuantity: 0,
+          damagedQuantity: 0,
+          lostQuantity: 0,
+          returnCondition: 'Baik',
+          lineNotes: '',
+        },
+      ],
+    });
+    expect(draft.reconciliation.status).toBe('DRAFT');
+
+    // Akun mitra lain tidak boleh bisa mengakses toko yang tidak diklaim
+    const otherAcc = await registerPartnerAccount(db, {
+      name: 'Toko Lain',
+      email: 'lain@toko.id',
+      password: 'PasswordMitra123!',
+      whatsappNumber: '',
+    });
+    await expect(
+      getLinkedPartnerPortalView(db, otherAcc.account.id, partnerId)
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    // Jika produsen mencabut akses portal, akun mitra tidak bisa mengakses lagi
+    await revokePartnerPortalToken(db, wsId, adminId, partnerId);
+    await expect(
+      getLinkedPartnerPortalView(db, loginRes.account.id, partnerId)
+    ).rejects.toBeInstanceOf(NotFoundError);
+    await expect(
+      claimPartnerStoreByCode(db, otherAcc.account.id, portalCode)
+    ).rejects.toBeInstanceOf(NotFoundError);
   });
 });

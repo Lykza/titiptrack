@@ -3,6 +3,7 @@ export * from './audit.ts';
 export * from './business-profiles.ts';
 export * from './products.ts';
 export * from './partners.ts';
+export * from './partner-accounts.ts';
 export * from './agreements.ts';
 export * from './consignments.ts';
 export * from './inventory.ts';

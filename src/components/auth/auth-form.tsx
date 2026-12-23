@@ -249,23 +249,31 @@ export function AuthForm({ mode }: AuthFormProps) {
         </form>
 
         {!isSetup && (
-          <p className="mt-5 text-center text-xs text-[#4E6B6E]">
-            {isRegister ? (
-              <>
-                Sudah punya akun UMKM?{' '}
-                <Link href="/login" className="font-semibold text-[#0D9488] hover:underline">
-                  Masuk di sini
-                </Link>
-              </>
-            ) : (
-              <>
-                Belum punya akun usaha?{' '}
-                <Link href="/register" className="font-semibold text-[#0D9488] hover:underline">
-                  Daftar akun gratis
-                </Link>
-              </>
-            )}
-          </p>
+          <div className="mt-5 space-y-2 text-center text-xs text-[#4E6B6E]">
+            <p>
+              {isRegister ? (
+                <>
+                  Sudah punya akun UMKM?{' '}
+                  <Link href="/login" className="font-semibold text-[#0D9488] hover:underline">
+                    Masuk di sini
+                  </Link>
+                </>
+              ) : (
+                <>
+                  Belum punya akun usaha?{' '}
+                  <Link href="/register" className="font-semibold text-[#0D9488] hover:underline">
+                    Daftar akun gratis
+                  </Link>
+                </>
+              )}
+            </p>
+            <p className="border-t border-[#E2E8F0] pt-2">
+              Anda pemilik Toko Mitra?{' '}
+              <Link href="/mitra/login" className="font-semibold text-[#0F766E] hover:underline">
+                Masuk / Daftar Portal Mitra
+              </Link>
+            </p>
+          </div>
         )}
       </div>
     </div>

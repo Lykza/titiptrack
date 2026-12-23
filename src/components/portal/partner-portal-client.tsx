@@ -20,7 +20,9 @@ import { formatIdr, formatQuantity } from '@/lib/money';
 import type { PartnerPortalView } from '@/modules/partners/application/portal-service';
 
 interface PartnerPortalClientProps {
-  token: string;
+  token?: string;
+  apiBasePath?: string;
+  embedded?: boolean;
   initialData: PartnerPortalView;
   todayDate: string;
 }
@@ -28,10 +30,13 @@ interface PartnerPortalClientProps {
 type PortalTab = 'stok' | 'lapor' | 'retur' | 'riwayat';
 
 export function PartnerPortalClient({
-  token,
+  token = '',
+  apiBasePath,
+  embedded = false,
   initialData,
   todayDate,
 }: PartnerPortalClientProps) {
+  const baseUrl = apiBasePath ?? `/api/portal/${encodeURIComponent(token)}`;
   const router = useRouter();
   const [data, setData] = React.useState<PartnerPortalView>(initialData);
   const [tab, setTab] = React.useState<PortalTab>('stok');
@@ -68,7 +73,7 @@ export function PartnerPortalClient({
   const totalOutstanding = data.recentInvoices.reduce((s, i) => s + i.outstandingAmount, 0);
 
   async function refreshPortal() {
-    const res = await fetch(`/api/portal/${encodeURIComponent(token)}`);
+    const res = await fetch(baseUrl);
     if (res.ok) {
       const json = await res.json();
       if (json?.portal) {
@@ -106,7 +111,7 @@ export function PartnerPortalClient({
         lineNotes: '',
       }));
 
-      const res = await fetch(`/api/portal/${encodeURIComponent(token)}/reconciliations`, {
+      const res = await fetch(`${baseUrl}/reconciliations`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -150,7 +155,7 @@ export function PartnerPortalClient({
 
     setSubmittingRet(true);
     try {
-      const res = await fetch(`/api/portal/${encodeURIComponent(token)}/returns`, {
+      const res = await fetch(`${baseUrl}/returns`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -185,9 +190,10 @@ export function PartnerPortalClient({
   }
 
   return (
-    <div className="min-h-screen bg-[#EDF6F5] text-[#0F292E]">
-      {/* Top Partner Brand Bar */}
-      <header className="bg-[#0F766E] text-white shadow-sm">
+    <div className={embedded ? 'text-[#0F292E]' : 'min-h-screen bg-[#EDF6F5] text-[#0F292E]'}>
+      {!embedded && (
+        /* Top Partner Brand Bar */
+        <header className="bg-[#0F766E] text-white shadow-sm">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <Image
@@ -213,6 +219,7 @@ export function PartnerPortalClient({
           </Badge>
         </div>
       </header>
+      )}
 
       <main className="mx-auto max-w-4xl space-y-5 px-4 py-5 sm:py-6">
         {/* 3 Summary KPIs */}
