@@ -2,11 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import {
   Activity,
-  CheckCircle2,
-  PackagePlus,
-  Plus,
   Receipt,
-  Store,
   Wallet,
 } from 'lucide-react';
 import {
@@ -48,82 +44,19 @@ export default async function DashboardHomePage() {
     recentActivities,
   } = summary;
 
-  const needsOnboarding = kpis.activeProductsCount === 0 || kpis.activePartnersCount === 0;
   const todayLabel = formatBusinessDate(todayBusinessDate());
 
   return (
     <div className="space-y-6">
       {/* Header row */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium text-[#4E6B6E]">
-            Halo, {user.name} · {todayLabel}
-          </p>
-          <h1 className="font-display mt-0.5 text-xl font-bold text-[#0F292E] lg:text-2xl">
-            Dashboard Operasional
-          </h1>
-        </div>
-
-        <Link
-          href="/consignments"
-          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D9488] px-4 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(13,148,136,0.22)] transition-colors hover:bg-[#0F766E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] focus-visible:ring-offset-2 focus-visible:ring-offset-[#EDF6F5]"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Catat Penitipan
-        </Link>
+      <div>
+        <p className="text-xs font-medium text-[#4E6B6E]">
+          Halo, {user.name} · {todayLabel}
+        </p>
+        <h1 className="font-display mt-0.5 text-xl font-bold text-[#0F292E] lg:text-2xl">
+          Dashboard Operasional
+        </h1>
       </div>
-
-      {/* Getting-started strip for brand-new workspaces */}
-      {needsOnboarding && (
-        <section
-          aria-label="Langkah awal menyiapkan usaha"
-          className="rounded-2xl border border-[#99F6E4] bg-[#E6F7F4] p-5"
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="font-display text-sm font-bold text-[#0F292E]">
-                Mulai siapkan data titip jual Anda
-              </h2>
-              <p className="mt-0.5 text-xs text-[#4E6B6E]">
-                Tambahkan minimal satu produk dan satu toko mitra agar transaksi penitipan dapat
-                dicatat.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href="/products"
-                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] ${
-                  kpis.activeProductsCount > 0
-                    ? 'border border-[#99F6E4] bg-white text-[#15803D]'
-                    : 'bg-[#0D9488] text-white hover:bg-[#0F766E]'
-                }`}
-              >
-                {kpis.activeProductsCount > 0 ? (
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                1. Produk ({kpis.activeProductsCount})
-              </Link>
-              <Link
-                href="/partners"
-                className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] ${
-                  kpis.activePartnersCount > 0
-                    ? 'border border-[#99F6E4] bg-white text-[#15803D]'
-                    : 'bg-white text-[#0F292E] ring-1 ring-[#D7E8E5] hover:bg-[#F6FBFA]'
-                }`}
-              >
-                {kpis.activePartnersCount > 0 ? (
-                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <Store className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                2. Toko Mitra ({kpis.activePartnersCount})
-              </Link>
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* 4 balanced KPI cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
