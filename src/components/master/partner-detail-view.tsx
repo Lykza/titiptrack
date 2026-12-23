@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Handshake, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, Copy, ExternalLink, Handshake, Link2, MessageCircle, Plus, RefreshCw, ShieldOff, Trash2 } from 'lucide-react';
 import { InventoryIcon, InvoicesIcon, PaymentsIcon, ReturnsIcon } from '@/components/icons/duotone-icons';
 import type { PartnerAgreementRecord, ProductRecord } from '@/db/schema';
 import type { PartnerDetailView } from '@/modules/partners/application/partner-service';
@@ -40,12 +40,80 @@ export function PartnerDetailClient({
   const [agreementOpen, setAgreementOpen] = React.useState(false);
   const [overrideOpen, setOverrideOpen] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{ tone: 'success' | 'danger'; message: string } | null>(null);
+  const [portalBusy, setPortalBusy] = React.useState(false);
+  const [copiedPortal, setCopiedPortal] = React.useState(false);
+  const portalOrigin = React.useSyncExternalStore(
+    React.useCallback(() => () => {}, []),
+    () => window.location.origin,
+    () => '',
+  );
 
   async function refreshDetail() {
     const res = await fetch(`/api/partners/${detail.partner.id}`);
     if (res.ok) {
       const next = await res.json();
       setDetail(next);
+    }
+  }
+
+  async function handleGeneratePortalLink() {
+    setPortalBusy(true);
+    try {
+      const hadToken = Boolean(detail.partner.portalToken);
+      const res = await fetch(`/api/partners/${detail.partner.id}/portal`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        await refreshDetail();
+        setFeedback({
+          tone: 'success',
+          message: hadToken
+            ? 'Tautan Portal Toko Mitra berhasil diperbarui. Tautan lama tidak lagi berlaku.'
+            : 'Tautan Portal Toko Mitra berhasil dibuat.',
+        });
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setFeedback({
+          tone: 'danger',
+          message: err.error || 'Gagal membuat tautan Portal Toko Mitra.',
+        });
+      }
+    } finally {
+      setPortalBusy(false);
+    }
+  }
+
+  async function handleRevokePortalLink() {
+    setPortalBusy(true);
+    try {
+      const res = await fetch(`/api/partners/${detail.partner.id}/portal`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        await refreshDetail();
+        setFeedback({
+          tone: 'success',
+          message: 'Akses Portal Toko Mitra telah dinonaktifkan.',
+        });
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setFeedback({
+          tone: 'danger',
+          message: err.error || 'Gagal menonaktifkan Portal Toko Mitra.',
+        });
+      }
+    } finally {
+      setPortalBusy(false);
+    }
+  }
+
+  async function handleCopyPortalLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedPortal(true);
+      window.setTimeout(() => setCopiedPortal(false), 2000);
+    } catch {
+      setFeedback({ tone: 'danger', message: 'Gagal menyalin tautan ke clipboard.' });
     }
   }
 
@@ -152,6 +220,107 @@ export function PartnerDetailClient({
       </div>
 
       {feedback && <Alert tone={feedback.tone}>{feedback.message}</Alert>}
+
+      <Card className="p-4 sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Link2 className="h-4 w-4 text-[#0D9488]" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-[#0F172A]">Portal Toko Mitra</h2>
+              <Badge tone={partner.portalToken && partner.isActive ? 'success' : 'neutral'}>
+                {partner.portalToken && partner.isActive ? 'Aktif' : 'Belum Aktif'}
+              </Badge>
+            </div>
+            <p className="text-xs text-[#475569]">
+              Bagikan tautan khusus ini agar toko mitra dapat melihat stok titipan, tagihan, melapor stok terjual, dan mengajukan retur tanpa perlu login.
+            </p>
+            {partner.portalToken && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
+                <code className="break-all font-mono text-[#0F172A]">
+                  {portalOrigin ? `${portalOrigin}/mitra/${partner.portalToken}` : `/mitra/${partner.portalToken}`}
+                </code>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {partner.portalToken ? (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={portalBusy}
+                  onClick={() =>
+                    handleCopyPortalLink(
+                      `${portalOrigin || window.location.origin}/mitra/${partner.portalToken}`,
+                    )
+                  }
+                >
+                  {copiedPortal ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[#16A34A]" aria-hidden="true" />
+                      <span>Tersalin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Salin Link</span>
+                    </>
+                  )}
+                </Button>
+                <a
+                  href={`https://wa.me/${partner.whatsappNumber}?text=${encodeURIComponent(
+                    `Halo ${partner.name}, berikut tautan Portal Mitra TitipTrack untuk cek stok titipan, lapor penjualan, dan ajukan retur:\n${portalOrigin || ''}/mitra/${partner.portalToken}`,
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
+                >
+                  <MessageCircle className="h-3.5 w-3.5 text-[#16A34A]" aria-hidden="true" />
+                  <span>Kirim via WA</span>
+                </a>
+                <Link
+                  href={`/mitra/${partner.portalToken}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#F8FAFC]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Buka</span>
+                </Link>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={portalBusy || !partner.isActive}
+                  onClick={handleGeneratePortalLink}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reset Link</span>
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  disabled={portalBusy}
+                  onClick={handleRevokePortalLink}
+                >
+                  <ShieldOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Nonaktifkan</span>
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={portalBusy || !partner.isActive}
+                onClick={handleGeneratePortalLink}
+              >
+                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Buat Tautan Portal</span>
+              </Button>
+            )}
+          </div>
+        </div>
+      </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard

@@ -64,6 +64,13 @@
       "when": 1798023683453,
       "tag": "0008_quick_banshee",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798027127363,
+      "tag": "0009_tough_lady_bullseye",
+      "breakpoints": true
     }
   ]
 }

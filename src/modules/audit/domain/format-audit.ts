@@ -49,6 +49,8 @@ const ACTION_LABELS: Record<string, string> = {
   BACKUP_EXPORTED: 'Backup data diekspor',
   BACKUP_RESTORED: 'Data dipulihkan dari backup',
   WORKSPACE_PLAN_UPDATED: 'Paket langganan usaha diperbarui',
+  PARTNER_PORTAL_LINK_UPDATED: 'Link portal toko mitra dibuat/diperbarui',
+  PARTNER_PORTAL_LINK_REVOKED: 'Link portal toko mitra dinonaktifkan',
 };
 
 const ENTITY_LABELS: Record<string, string> = {

@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { workspaces } from './users.ts';
 
 export const partners = sqliteTable(
@@ -13,6 +13,8 @@ export const partners = sqliteTable(
     address: text('address').notNull().default(''),
     whatsappNumber: text('whatsapp_number').notNull(),
     notes: text('notes').notNull().default(''),
+    portalToken: text('portal_token'),
+    portalTokenUpdatedAt: text('portal_token_updated_at'),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
@@ -20,6 +22,7 @@ export const partners = sqliteTable(
   (table) => [
     index('partners_ws_name_idx').on(table.workspaceId, table.name),
     index('partners_active_idx').on(table.isActive),
+    uniqueIndex('partners_portal_token_unique_idx').on(table.portalToken),
   ]
 );
 
