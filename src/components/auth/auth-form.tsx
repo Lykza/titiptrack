@@ -153,7 +153,7 @@ export function AuthForm({ mode }: AuthFormProps) {
                 ? 'Buat akun admin utama untuk mulai mengelola konsinyasi.'
                 : isRegister
                   ? 'Buat workspace konsinyasi terpisah untuk usaha Anda.'
-                  : 'Manajemen Titip Jual - Titip, Cek Stok, Tagih.'}
+                  : 'Sistem Manajemen Titip Jual untuk UMKM'}
             </p>
           </div>
         </div>

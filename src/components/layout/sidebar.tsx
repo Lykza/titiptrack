@@ -125,7 +125,7 @@ export function SidebarNav({
               />
               <div className="min-w-0">
                 <p className="truncate font-display text-sm font-semibold text-white">TitipTrack</p>
-                <p className="truncate text-xs text-teal-100/80">Konsinyasi Bisnis</p>
+                <p className="truncate text-xs text-teal-100/80">Manajemen Titip Jual</p>
               </div>
             </div>
             {onToggleCollapse && (
